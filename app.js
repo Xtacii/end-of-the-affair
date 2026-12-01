@@ -198,19 +198,101 @@ function getLessonDayEntry(lessonNum) {
   return state.plan.days.find((d) => d.lesson_num === lessonNum);
 }
 
-async function saveProgress() {
-  try {
-    localStorage.setItem("eota_progress_v1", JSON.stringify(state.progress));
-    if (!state.isStaticMode) {
-      await fetch("./api/progress", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(state.progress),
-      });
+// Older phones address a sentence by its original recording and position.
+// Carry both schedules so a round trip also retains partial-day check-ins.
+function legacyDayKeys(day) {
+  return day.type === "learn" ? [day.source_day] :
+    [...new Set(day.review_lessons.map(d => d.source_review))];
+}
+
+function exportStudyProgress(progress, days) {
+  const legacy = {current_day: 1, voice_key: progress.voice_key, start_date: progress.start_date,
+    completed_days: {}, starred_sentences: {}, mastered_sentences: {}, daily_segments: progress};
+  const incomplete = new Set();
+  for (const day of days) {
+    const keys = legacyDayKeys(day);
+    if (day.day === progress.current_day) legacy.current_day = keys.at(-1);
+    for (const id of keys) {
+      if (progress.completed_days[day.day]) legacy.completed_days[id] = progress.completed_days[day.day];
+      else incomplete.add(id);
     }
-  } catch (e) {
-    // Offline or static mode — localStorage already saved
+    if (day.type !== "learn") continue;
+    for (const field of ["starred_sentences", "mastered_sentences"]) {
+      const marks = progress[field][day.lesson_num] || [];
+      if (marks.length) (legacy[field][day.source_lesson] ||= []).push(...marks.map(i => i + day.source_start));
+    }
   }
+  for (const id of incomplete) delete legacy.completed_days[id];
+  return legacy;
+}
+
+function readStudyProgress(input, days) {
+  if (!input || typeof input !== "object" || Array.isArray(input) ||
+      !Number.isInteger(input.current_day) || !input.completed_days ||
+      !input.mastered_sentences || !input.starred_sentences) {
+    throw new Error("无效的背诵进度");
+  }
+  const isMap = v => v && typeof v === "object" && !Array.isArray(v);
+  if (!isMap(input.completed_days) || ![input.starred_sentences, input.mastered_sentences].every(
+    m => isMap(m) && Object.values(m).every(ids => Array.isArray(ids) && ids.every(i => Number.isInteger(i) && i >= 0))
+  )) throw new Error("无效的句子标记");
+  if (input.schedule_version === 2) {
+    return { ...input, current_day: Math.min(days.length, Math.max(1, input.current_day)) };
+  }
+  if (input.schedule_version != null && input.schedule_version !== 1) throw new Error("不支持的进度版本");
+
+  const {daily_segments: embedded, ...legacy} = input;
+  const progress = { ...legacy, schedule_version: 2, current_day: 1,
+    completed_days: {}, starred_sentences: {}, mastered_sentences: {} };
+  let oldReviewEnd = 0;
+  let foundCurrent = false;
+  for (const day of days) {
+    if (day.type === "review") {
+      const stamps = day.review_lessons.map(d => input.completed_days[d.source_review]);
+      if (stamps.every(Boolean)) progress.completed_days[day.day] = stamps.at(-1);
+      continue;
+    }
+    const stamp = input.completed_days[day.source_day];
+    if (stamp) progress.completed_days[day.day] = stamp;
+    if (!foundCurrent && day.source_day === input.current_day) {
+      progress.current_day = day.day;
+      foundCurrent = true;
+    }
+    if (day.source_review === input.current_day) oldReviewEnd = day.day;
+    for (const key of ["starred_sentences", "mastered_sentences"]) {
+      const marks = input[key][day.source_lesson] || [];
+      const indices = marks.filter(i => Number.isInteger(i) && i >= day.source_start &&
+        i < day.source_start + day.sentences.length).map(i => i - day.source_start);
+      if (indices.length) progress[key][day.lesson_num] = indices;
+    }
+  }
+  if (!foundCurrent && oldReviewEnd) {
+    progress.current_day = days.find(d => d.type === "review" && d.day > oldReviewEnd)?.day || oldReviewEnd;
+  }
+  if (embedded?.schedule_version === 2) {
+    const precise = readStudyProgress(embedded, days);
+    const previous = exportStudyProgress(precise, days);
+    if (input.current_day === previous.current_day) progress.current_day = precise.current_day;
+    for (const day of days) {
+      const changed = legacyDayKeys(day).some(id => input.completed_days[id] !== previous.completed_days[id]);
+      if (changed) continue;
+      if (precise.completed_days[day.day]) progress.completed_days[day.day] = precise.completed_days[day.day];
+      else delete progress.completed_days[day.day];
+    }
+  }
+  return progress;
+}
+
+let pendingSave = Promise.resolve();
+function saveProgress() {
+  const body = JSON.stringify(state.progress);
+  try { localStorage.setItem("eota_progress_daily_v2", body); } catch (_) {}
+  if (!state.isStaticMode) {
+    pendingSave = pendingSave.then(() => fetch("./api/daily/progress", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body,
+    })).catch(() => {});
+  }
+  return pendingSave;
 }
 
 function renderVoiceSelector() {
@@ -579,7 +661,7 @@ function renderWeeklyReviewView(day) {
     <div class="review-hub">
       <h3>📅 第 ${day.week} 周总复习（共 ${day.review_lessons.length} 课 · ${day.words} 词）</h3>
       <p style="color:var(--text-secondary); font-size:13.5px; line-height:1.65; margin-top:6px;">
-        今天不加新负担！把本周 6 课切到<strong>「首字母」</strong>或<strong>「全盲默背」</strong>完整过一遍，通关后点击右上角完成打卡。
+        今天没有新段。从本周收藏的难句里挑一两句，用「首字母」或「全盲默背」试背。也可以点开下面任意一段重听。
       </p>
       <div class="review-grid">${cardsHtml}</div>
       ${starredHtml}
@@ -653,7 +735,9 @@ function updateMediaSession(day) {
   } catch (e) {}
 }
 
+let audioRequestId = 0;
 async function loadLessonAudio(lessonNum, autoPlay = false) {
+  const requestId = ++audioRequestId;
   clearShadowTimer();
   els.audioEl.pause();
   state.alignment = null;
@@ -664,14 +748,14 @@ async function loadLessonAudio(lessonNum, autoPlay = false) {
   try {
     let alignment = null;
     const vkey = state.isStaticMode ? "us-male" : state.progress.voice_key;
-    const padded = String(lessonNum).padStart(3, "0");
+    const audioId = getLessonDayEntry(lessonNum).audio_id;
 
     if (state.isStaticMode) {
-      const resp = await fetch(`./audio/${vkey}/lesson_${padded}.json`);
+      const resp = await fetch(`./audio/${vkey}/${audioId}.json`);
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
       alignment = await resp.json();
     } else {
-      const resp = await fetch("./api/audio", {
+      const resp = await fetch("./api/daily/audio", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ lesson_num: lessonNum, voice_key: vkey }),
@@ -682,10 +766,10 @@ async function loadLessonAudio(lessonNum, autoPlay = false) {
     }
 
     const curDay = getDayEntry(state.activeDayNum);
-    if (curDay.lesson_num !== lessonNum) return;
+    if (requestId !== audioRequestId || curDay.lesson_num !== lessonNum) return;
 
     // Normalize mp3_url to relative path so GitHub Pages subpath works seamlessly
-    const relMp3Url = (alignment.mp3_url || `./audio/${vkey}/lesson_${padded}.mp3`).replace(/^\//, "./");
+    const relMp3Url = (alignment.mp3_url || `./audio/${vkey}/${audioId}.mp3`).replace(/^\//, "./");
     alignment.mp3_url = relMp3Url;
 
     state.alignment = alignment;
@@ -719,6 +803,7 @@ async function loadLessonAudio(lessonNum, autoPlay = false) {
       jumpToSentence(state.activeSentIdx, true);
     }
   } catch (err) {
+    if (requestId !== audioRequestId) return;
     state.audioLoading = false;
     setStatusText(`⚠️ 音频加载失败: ${err.message}`);
     els.playPauseBtn.textContent = "▶ 重试";
@@ -907,7 +992,10 @@ function syncLoop() {
   requestAnimationFrame(syncLoop);
 }
 
-async function selectDay(dayNum) {
+async function selectDay(dayNum, persist = true) {
+  ++audioRequestId;
+  state.alignment = null;
+  state.audioLoading = false;
   clearShadowTimer();
   els.audioEl.pause();
   state.activeDayNum = dayNum;
@@ -917,7 +1005,7 @@ async function selectDay(dayNum) {
   state.handledSentEndForPass = -1;
   state.revealedSents.clear();
   state.progress.current_day = dayNum;
-  saveProgress();
+  if (persist) saveProgress();
 
   renderSidebarList();
   renderActiveDayContent();
@@ -1052,7 +1140,7 @@ function bindEvents() {
   els.pregenBtn.addEventListener("click", async () => {
     if (state.isStaticMode) return;
     els.pregenBtn.disabled = true;
-    await fetch("./api/pregenerate", {
+    await fetch("./api/daily/pregenerate", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ voice_key: state.progress.voice_key }),
@@ -1062,7 +1150,7 @@ function bindEvents() {
 
   // Progress Backup / Sync modal
   els.backupProgressBtn.addEventListener("click", () => {
-    els.syncJsonArea.value = JSON.stringify(state.progress);
+    els.syncJsonArea.value = JSON.stringify(exportStudyProgress(state.progress, state.plan.days));
     els.syncModal.classList.remove("hidden");
   });
   els.closeSyncModalBtn.addEventListener("click", () => els.syncModal.classList.add("hidden"));
@@ -1082,11 +1170,12 @@ function bindEvents() {
     try {
       const parsed = JSON.parse(els.syncJsonArea.value.trim());
       if (parsed && typeof parsed === "object") {
-        state.progress = { ...state.progress, ...parsed };
-        saveProgress();
+        state.progress = readStudyProgress(parsed, state.plan.days);
+        if (state.isStaticMode || !state.voices[state.progress.voice_key]) state.progress.voice_key = "us-male";
+        if (state.bookFilter !== "all") els.bookTabs.querySelector('[data-book="all"]').click();
+        renderVoiceSelector();
         updateStatsAndHeader();
-        renderSidebarList();
-        renderActiveDayContent();
+        selectDay(state.progress.current_day);
         els.syncModal.classList.add("hidden");
       }
     } catch (e) {
@@ -1247,7 +1336,7 @@ function startPregenPolling() {
   if (state.pregenPollTimer) clearInterval(state.pregenPollTimer);
   state.pregenPollTimer = setInterval(async () => {
     try {
-      const r = await fetch("./api/pregenerate/status");
+      const r = await fetch("./api/daily/pregenerate/status");
       const st = await r.json();
       state.cachedAudio = st.cached_audio || state.cachedAudio;
       updateStatsAndHeader();
@@ -1282,10 +1371,10 @@ async function init() {
   // Try local backend API first; automatically switch to static GitHub Pages mode if no Python backend
   let loadedFromServer = false;
   try {
-    const res = await fetch("./api/plan");
+    const res = await fetch("./api/daily/plan");
     if (res.ok && (res.headers.get("content-type") || "").includes("application/json")) {
       const planRes = await res.json();
-      const progRes = await fetch("./api/progress").then((r) => r.json());
+      const progRes = await fetch("./api/daily/progress").then((r) => r.json());
       state.plan = planRes.plan;
       state.voices = planRes.voices;
       state.cachedAudio = planRes.cached_audio || {};
@@ -1303,10 +1392,10 @@ async function init() {
     state.isStaticMode = true;
     els.pregenBtn.classList.add("hidden");
     els.backupProgressBtn.classList.remove("hidden");
-    state.plan = await fetch("./data/book_plan.json").then((r) => r.json());
+    state.plan = await fetch("./data/daily_plan.json").then((r) => r.json());
     state.voices = STATIC_VOICES;
     try {
-      const savedLocal = localStorage.getItem("eota_progress_v1") || localStorage.getItem("eota_progress_backup");
+      const savedLocal = localStorage.getItem("eota_progress_daily_v2") || localStorage.getItem("eota_progress_v1") || localStorage.getItem("eota_progress_backup");
       if (savedLocal) {
         state.progress = { ...state.progress, ...JSON.parse(savedLocal) };
       }
@@ -1314,12 +1403,13 @@ async function init() {
     state.progress.voice_key = "us-male";
   }
 
-  state.activeDayNum = state.progress.current_day || 1;
+  state.progress = readStudyProgress(state.progress, state.plan.days);
+  state.activeDayNum = state.progress.current_day;
 
   renderVoiceSelector();
   updateStatsAndHeader();
   bindEvents();
-  await selectDay(state.activeDayNum);
+  await selectDay(state.activeDayNum, false);
 
   requestAnimationFrame(syncLoop);
 }

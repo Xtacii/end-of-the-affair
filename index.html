@@ -20,7 +20,7 @@
   <div class="app-shell">
     <div class="sidebar-backdrop hidden" id="sidebarBackdrop"></div>
 
-    <!-- Left Sidebar / Mobile Drawer: Progress & 184-Day Schedule -->
+    <!-- Progress and study schedule -->
     <aside class="sidebar" id="sidebar">
       <div class="brand-card">
         <img src="./cover.jpg" alt="The End of the Affair" class="book-cover" onerror="this.style.display='none'" />
@@ -34,7 +34,7 @@
 
       <div class="stats-panel">
         <div class="stat-box">
-          <span class="stat-val" id="statDays">0 / 184</span>
+          <span class="stat-val" id="statDays">—</span>
           <span class="stat-lbl">打卡天数</span>
         </div>
         <div class="stat-box">
@@ -67,8 +67,8 @@
         </div>
         <div class="sidebar-actions">
           <button class="btn-ghost btn-sm" id="jumpCurrentBtn">🎯 定位今日进度</button>
-          <button class="btn-ghost btn-sm" id="pregenBtn">⚡ 缓存全书 (<span id="cachedCount">0/157</span>)</button>
-          <button class="btn-ghost btn-sm hidden" id="backupProgressBtn">📦 备份/同步进度</button>
+          <button class="btn-ghost btn-sm" id="pregenBtn">⚡ 缓存全书 (<span id="cachedCount">—</span>)</button>
+          <button class="btn-ghost btn-sm hidden" id="backupProgressBtn">备份 / 同步进度</button>
         </div>
       </div>
 
@@ -81,13 +81,13 @@
     <main class="main-stage">
       <header class="topbar">
         <div class="topbar-left">
-          <button class="icon-btn" id="toggleSidebarBtn" title="展开/收起 184 天目录">☰</button>
+          <button class="icon-btn" id="toggleSidebarBtn" title="展开或收起背诵目录">☰</button>
           <div class="title-stack">
             <div class="day-badge-row">
               <span class="pill pill-accent" id="curDayBadge">Day 1</span>
               <span class="pill" id="curBookBadge">Book One · Ch. 1</span>
               <span class="pill pill-muted hide-xs" id="curDateBadge">--</span>
-              <span class="pill pill-muted" id="curWordBadge">438 词</span>
+              <span class="pill pill-muted" id="curWordBadge">—</span>
             </div>
             <h2 class="lesson-heading" id="lessonHeading">第一卷 · 雨夜重逢与侦探调查</h2>
           </div>
@@ -134,7 +134,7 @@
 
       <!-- Ebbinghaus Review Banner -->
       <div class="ebbinghaus-bar hidden" id="ebbinghausBar">
-        <span class="ebb-title">🧠 今日顺带复习：</span>
+        <span class="ebb-title">旧段选背</span>
         <div class="ebb-chips" id="ebbChips"></div>
       </div>
 

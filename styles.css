@@ -238,9 +238,25 @@ html, body {
 }
 
 .sidebar-actions {
-  display: flex;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
+}
+
+.sidebar-actions > button {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+  min-height: 32px;
+}
+
+.sidebar-actions > button:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
+.sidebar-actions:has(#pregenBtn.hidden) > #backupProgressBtn {
+  grid-column: auto;
 }
 
 .btn-ghost {
