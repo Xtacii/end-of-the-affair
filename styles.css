@@ -642,6 +642,35 @@ html, body {
   margin: 0 auto;
 }
 
+.writing-panel {
+  max-width: 820px;
+  margin: 0 auto;
+  display: grid;
+  gap: .7rem;
+}
+.writing-panel label { font-size: 1.2rem; font-weight: 700; color: var(--text-main); }
+.writing-note { font-size: .875rem; line-height: 1.5; color: var(--text-secondary); }
+.writing-panel textarea {
+  width: 100%; min-height: 6rem; resize: vertical; padding: .75rem 1rem;
+  border: 1px solid var(--border-subtle); border-radius: .6rem;
+  background: var(--bg-surface); color: var(--text-main);
+  font: 1.125rem/1.55 var(--font-serif);
+}
+.writing-panel textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.writing-actions { display: flex; align-items: center; gap: .65rem; flex-wrap: wrap; }
+.writing-actions button { font-size: .9rem; padding: .45rem .85rem; }
+.writing-actions button:disabled { opacity: .55; }
+#writingFeedback:not(:empty) {
+  border-top: 1px solid var(--border-subtle); padding-top: .85rem;
+  display: grid; gap: .65rem; line-height: 1.55; overflow-wrap: anywhere;
+}
+#writingFeedback ul { padding-inline-start: 1.35rem; }
+#writingFeedback blockquote { font: 1.125rem/1.6 var(--font-serif); white-space: pre-line; }
+@media (max-width: 860px) {
+  #modeToolbar { flex-wrap: wrap; }
+  #modeToolbar .mode-group { flex-wrap: wrap; gap: 4px; }
+}
+
 .novel-paragraph {
   font-family: var(--font-serif);
   font-size: 20px;
@@ -1150,6 +1179,12 @@ kbd {
 
 @media (max-width: 420px) {
   .hide-xs {
+    display: none !important;
+  }
+}
+
+@media (max-width: 860px) and (max-height: 560px) {
+  .main-stage:has(#writingInput:focus) :is(.topbar-right, .scrubber-row, .mobile-status-line, .transport-right) {
     display: none !important;
   }
 }

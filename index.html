@@ -2,7 +2,7 @@
 <html lang="zh-CN" data-theme="light">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
   <meta name="theme-color" content="#7b2e21" id="metaThemeColor" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -14,7 +14,7 @@
   <link rel="icon" type="image/png" sizes="512x512" href="./icons/icon-512.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
   <title>恋情的终结 · Cornélie 专属全书背诵台</title>
-  <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./styles.css?v=dictation1" />
 </head>
 <body>
   <div class="app-shell">
@@ -121,6 +121,9 @@
           <button class="mode-btn" data-mode="blind">
             <span class="key-hint hide-mobile">4</span> 全盲默背
           </button>
+          <button class="mode-btn" data-mode="dictation">
+            <span class="key-hint hide-mobile">5</span> 默写
+          </button>
         </div>
 
         <div class="filter-group">
@@ -140,6 +143,16 @@
 
       <!-- Main Reading / Review Container -->
       <div class="reading-scroll" id="readingScroll">
+        <section class="writing-panel hidden" id="writingPanel" aria-labelledby="writingTitle">
+          <label id="writingTitle" for="writingInput">默写今天这段</label>
+          <p class="writing-note">凭记忆写，也可以点下方播放听写。核对时忽略大小写和标点，缩写中的撇号会保留。</p>
+          <textarea id="writingInput" rows="4" maxlength="6000" lang="en" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="在这里写下你记得的英文…"></textarea>
+          <div class="writing-actions">
+            <button class="btn-checkin" id="writingCheck" type="button" disabled>核对原文</button>
+            <span class="writing-note" id="writingSave"></span>
+          </div>
+          <div id="writingFeedback" aria-live="polite"></div>
+        </section>
         <div class="reading-canvas" id="readingCanvas">
           <!-- Populated dynamically -->
         </div>
@@ -282,12 +295,13 @@
         <li><kbd>Tab</kbd> <span>在挖空/首字母/全遮挡模式下，临时显影当前句核对</span></li>
         <li><kbd>S</kbd> <span>将当前句收藏/取消为「★ 重点难句」</span></li>
         <li><kbd>M</kbd> <span>将当前句标记为「✓ 已熟背」</span></li>
-        <li><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd> <span>快速切换四阶背诵模式</span></li>
+        <li><kbd>1</kbd>–<kbd>5</kbd> <span>切换练习模式，5 为默写</span></li>
       </ul>
     </div>
   </div>
 
   <audio id="audioEl" preload="auto"></audio>
-  <script src="./app.js"></script>
+  <script src="./dictation.js"></script>
+  <script src="./app.js?v=dictation1"></script>
 </body>
 </html>

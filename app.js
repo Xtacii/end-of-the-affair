@@ -416,7 +416,7 @@ function renderSidebarList() {
 
 function updateMobileThumbBarState() {
   const day = getDayEntry(state.activeDayNum);
-  if (!day || day.type !== "learn") {
+  if (!day || day.type !== "learn" || state.mode === "dictation") {
     els.mobileSentBar.style.display = "none";
     return;
   }
@@ -454,6 +454,7 @@ function renderTokensHtml(sIdx, rawText, isSentenceRevealed) {
     .join(" ");
 }
 
+const hasWritingPanel = typeof writingPractice !== "undefined";
 function renderActiveDayContent() {
   const day = getDayEntry(state.activeDayNum);
   const dateInfo = addDaysToDateStr(state.progress.start_date, day.day - 1);
@@ -463,6 +464,12 @@ function renderActiveDayContent() {
   els.curDateBadge.textContent = dateInfo.short;
   els.checkinBtn.className = `btn-checkin ${isChecked ? "checked" : ""}`;
   els.checkinBtn.textContent = isChecked ? "✓ 已打卡" : "✓ 打卡";
+
+  const writing = hasWritingPanel && day.type === "learn" && state.mode === "dictation";
+  document.querySelector(".filter-group").classList.toggle("hidden", writing);
+  els.readingCanvas.classList.toggle("hidden", writing);
+  if (writing) writingPractice.open(day);
+  else if (hasWritingPanel) writingPractice.close();
 
   if (day.type === "review") {
     els.curBookBadge.textContent = `${day.book_en} · 周复习`;
@@ -483,6 +490,14 @@ function renderActiveDayContent() {
   els.curBookBadge.textContent = `${day.book_en} ${day.chapter_label} · 第${day.lesson_num}课`;
   els.curWordBadge.textContent = `${day.words}词 · ${day.sentences.length}句`;
   els.lessonHeading.textContent = day.book_zh;
+
+  if (writing) {
+    els.readingCanvas.replaceChildren();
+    els.layoutSwitchWrap.style.display = "none";
+    els.ebbinghausBar.classList.add("hidden");
+    els.mobileSentBar.style.display = "none";
+    return;
+  }
 
   if (day.ebbinghaus_lessons && day.ebbinghaus_lessons.length > 0) {
     els.ebbinghausBar.classList.remove("hidden");
@@ -1045,7 +1060,12 @@ function togglePlayPause() {
 }
 
 function setMode(newMode) {
+  if (newMode === "dictation" && !hasWritingPanel) return;
   state.mode = newMode;
+  try {
+    if (newMode === "dictation") localStorage.setItem("eota_writing_open", "1");
+    else localStorage.removeItem("eota_writing_open");
+  } catch {}
   state.revealedSents.clear();
   document.querySelectorAll(".mode-btn").forEach((b) => {
     b.classList.toggle("active", b.dataset.mode === newMode);
@@ -1150,7 +1170,9 @@ function bindEvents() {
 
   // Progress Backup / Sync modal
   els.backupProgressBtn.addEventListener("click", () => {
-    els.syncJsonArea.value = JSON.stringify(exportStudyProgress(state.progress, state.plan.days));
+    const backup = exportStudyProgress(state.progress, state.plan.days);
+    if (hasWritingPanel) backup.dictation_drafts = writingPractice.exportDrafts(state.plan.days);
+    els.syncJsonArea.value = JSON.stringify(backup);
     els.syncModal.classList.remove("hidden");
   });
   els.closeSyncModalBtn.addEventListener("click", () => els.syncModal.classList.add("hidden"));
@@ -1170,7 +1192,10 @@ function bindEvents() {
     try {
       const parsed = JSON.parse(els.syncJsonArea.value.trim());
       if (parsed && typeof parsed === "object") {
-        state.progress = readStudyProgress(parsed, state.plan.days);
+        const {dictation_drafts, ...records} = parsed;
+        const progress = readStudyProgress(records, state.plan.days);
+        if (hasWritingPanel) writingPractice.importDrafts(dictation_drafts, state.plan.days);
+        state.progress = progress;
         if (state.isStaticMode || !state.voices[state.progress.voice_key]) state.progress.voice_key = "us-male";
         if (state.bookFilter !== "all") els.bookTabs.querySelector('[data-book="all"]').click();
         renderVoiceSelector();
@@ -1299,6 +1324,7 @@ function bindEvents() {
 
   window.addEventListener("keydown", (e) => {
     if (["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement?.tagName)) return;
+    if (state.mode === "dictation" && (e.code === "Tab" || (e.code === "Space" && document.activeElement?.matches("button")))) return;
     if (e.code === "Space") {
       e.preventDefault();
       togglePlayPause();
@@ -1325,8 +1351,8 @@ function bindEvents() {
     } else if (e.key === "m" || e.key === "M") {
       e.preventDefault();
       toggleMasterSentence(state.activeSentIdx);
-    } else if (["1", "2", "3", "4"].includes(e.key)) {
-      const map = { "1": "full", "2": "cloze", "3": "first", "4": "blind" };
+    } else if (["1", "2", "3", "4", "5"].includes(e.key)) {
+      const map = { "1": "full", "2": "cloze", "3": "first", "4": "blind", "5": "dictation" };
       setMode(map[e.key]);
     }
   });
@@ -1405,6 +1431,7 @@ async function init() {
 
   state.progress = readStudyProgress(state.progress, state.plan.days);
   state.activeDayNum = state.progress.current_day;
+  try { if (localStorage.getItem("eota_writing_open") === "1") setMode("dictation"); } catch {}
 
   renderVoiceSelector();
   updateStatsAndHeader();
