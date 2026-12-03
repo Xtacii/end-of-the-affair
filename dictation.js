@@ -32,13 +32,10 @@ function compareDictation(expected, written) {
   return {matches, total: ref.length, differences: differences.reverse()};
 }
 
-const writingPractice = (() => {
-  const input = document.getElementById("writingInput");
-  const panel = document.getElementById("writingPanel");
-  const check = document.getElementById("writingCheck");
-  const feedback = document.getElementById("writingFeedback");
-  const saved = document.getElementById("writingSave");
-  const prefix = "eota_dictation_daily_v1.";
+function createPracticeEditor(prefix, panelId, inputId, savedId, onChange) {
+  const panel = document.getElementById(panelId);
+  const input = document.getElementById(inputId);
+  const saved = document.getElementById(savedId);
   const fallback = new Map();
   let lesson = null;
 
@@ -57,28 +54,63 @@ const writingPractice = (() => {
       return false;
     }
   }
-  function open(day) {
-    panel.classList.remove("hidden");
+
+  function show(day) {
+    panel.classList.toggle("hidden", !day);
     if (lesson === day) return;
     lesson = day;
-    input.value = read(day.audio_id);
+    input.value = day ? read(day.audio_id) : "";
     saved.textContent = input.value ? (fallback.has(day.audio_id) ? "草稿仅保留在此窗口" : "已恢复本机草稿") : "";
-    feedback.replaceChildren();
-    check.disabled = !input.value.trim();
+    onChange?.();
   }
-  function close() {
-    panel.classList.add("hidden");
-    lesson = null;
-    feedback.replaceChildren();
-  }
+
   input.addEventListener("input", () => {
     if (!lesson) return;
     const stored = write(lesson.audio_id, input.value);
     saved.textContent = stored ? (input.value ? "草稿已存本机" : "") : "草稿仅保留在此窗口";
+    onChange?.();
+  });
+
+  function exportDrafts(days) {
+    const result = {};
+    for (const day of days) {
+      if (day.type !== "learn") continue;
+      const value = read(day.audio_id);
+      if (value) result[day.audio_id] = value;
+    }
+    return result;
+  }
+
+  function restore(drafts, ids) {
+    if (drafts === undefined) return;
+    for (const id of ids) {
+      const next = drafts[id] || "";
+      if (read(id) !== next) write(id, next);
+    }
+    if (lesson) {
+      const active = lesson;
+      lesson = null;
+      show(active);
+    }
+  }
+  return {show, exportDrafts, restore, get day() { return lesson; }};
+}
+
+const writingPractice = (() => {
+  const input = document.getElementById("writingInput");
+  const check = document.getElementById("writingCheck");
+  const feedback = document.getElementById("writingFeedback");
+  const recall = createPracticeEditor("eota_dictation_daily_v1.", "writingPanel", "writingInput", "writingSave", () => {
     check.disabled = !input.value.trim();
     feedback.replaceChildren();
   });
+  const copy = createPracticeEditor("eota_copy_daily_v1.", "copyPanel", "copyInput", "copySave");
+  document.getElementById("startDictation").addEventListener("click", () => {
+    setMode("dictation");
+    input.focus();
+  });
   check.addEventListener("click", () => {
+    const lesson = recall.day;
     if (!lesson || !input.value.trim()) return;
     const original = lesson.paragraphs.map(p => p.sentence_indices.map(i => lesson.sentences[i].text).join(" ")).join("\n\n");
     const {matches, total, differences} = compareDictation(original, input.value);
@@ -110,28 +142,21 @@ const writingPractice = (() => {
     summary.scrollIntoView({block:"nearest"});
   });
 
+
   function exportDrafts(days) {
-    const result = {};
-    for (const day of days) {
-      if (day.type !== "learn") continue;
-      const draft = read(day.audio_id);
-      if (draft) result[day.audio_id] = draft;
-    }
-    return result;
+    return {dictation_drafts: recall.exportDrafts(days), copy_drafts: copy.exportDrafts(days)};
   }
-  function importDrafts(drafts, days) {
-    if (drafts === undefined) return;
-    const lessons = days.filter(d => d.type === "learn");
-    const ids = new Set(lessons.map(d => d.audio_id));
-    if (!drafts || typeof drafts !== "object" || Array.isArray(drafts) ||
-        !Object.entries(drafts).every(([id,value]) => ids.has(id) && typeof value === "string" && value.length <= input.maxLength)) {
-      throw new Error("无效的默写草稿");
+  function importDrafts(dictationDrafts, copyDrafts, days) {
+    const ids = new Set(days.filter(day => day.type === "learn").map(day => day.audio_id));
+    for (const drafts of [dictationDrafts, copyDrafts]) {
+      if (drafts === undefined) continue;
+      if (!drafts || typeof drafts !== "object" || Array.isArray(drafts) ||
+          !Object.entries(drafts).every(([id, value]) => ids.has(id) && typeof value === "string" && value.length <= input.maxLength)) {
+        throw new Error("无效的练习草稿");
+      }
     }
-    for (const d of lessons) {
-      const next = drafts[d.audio_id] || "";
-      if (read(d.audio_id) !== next) write(d.audio_id, next);
-    }
-    lesson = null;
+    recall.restore(dictationDrafts, ids);
+    copy.restore(copyDrafts, ids);
   }
-  return {open, close, exportDrafts, importDrafts};
+  return {recall, copy, exportDrafts, importDrafts};
 })();

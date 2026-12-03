@@ -468,8 +468,10 @@ function renderActiveDayContent() {
   const writing = hasWritingPanel && day.type === "learn" && state.mode === "dictation";
   document.querySelector(".filter-group").classList.toggle("hidden", writing);
   els.readingCanvas.classList.toggle("hidden", writing);
-  if (writing) writingPractice.open(day);
-  else if (hasWritingPanel) writingPractice.close();
+  if (hasWritingPanel) {
+    writingPractice.copy.show(day.type === "learn" && state.mode === "full" ? day : null);
+    writingPractice.recall.show(writing ? day : null);
+  }
 
   if (day.type === "review") {
     els.curBookBadge.textContent = `${day.book_en} · 周复习`;
@@ -1171,7 +1173,7 @@ function bindEvents() {
   // Progress Backup / Sync modal
   els.backupProgressBtn.addEventListener("click", () => {
     const backup = exportStudyProgress(state.progress, state.plan.days);
-    if (hasWritingPanel) backup.dictation_drafts = writingPractice.exportDrafts(state.plan.days);
+    if (hasWritingPanel) Object.assign(backup, writingPractice.exportDrafts(state.plan.days));
     els.syncJsonArea.value = JSON.stringify(backup);
     els.syncModal.classList.remove("hidden");
   });
@@ -1192,9 +1194,9 @@ function bindEvents() {
     try {
       const parsed = JSON.parse(els.syncJsonArea.value.trim());
       if (parsed && typeof parsed === "object") {
-        const {dictation_drafts, ...records} = parsed;
+        const {dictation_drafts, copy_drafts, ...records} = parsed;
         const progress = readStudyProgress(records, state.plan.days);
-        if (hasWritingPanel) writingPractice.importDrafts(dictation_drafts, state.plan.days);
+        if (hasWritingPanel) writingPractice.importDrafts(dictation_drafts, copy_drafts, state.plan.days);
         state.progress = progress;
         if (state.isStaticMode || !state.voices[state.progress.voice_key]) state.progress.voice_key = "us-male";
         if (state.bookFilter !== "all") els.bookTabs.querySelector('[data-book="all"]').click();
@@ -1324,6 +1326,7 @@ function bindEvents() {
 
   window.addEventListener("keydown", (e) => {
     if (["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement?.tagName)) return;
+    if (state.mode === "full" && (e.code === "Tab" || (e.code === "Space" && document.activeElement?.id === "startDictation"))) return;
     if (state.mode === "dictation" && (e.code === "Tab" || (e.code === "Space" && document.activeElement?.matches("button")))) return;
     if (e.code === "Space") {
       e.preventDefault();

@@ -1,9 +1,9 @@
-const SHELL_CACHE = "eota-shell-daily-v4";
+const SHELL_CACHE = "eota-shell-daily-v5";
 const SHELL_ASSETS = [
   "./index.html",
-  "./styles.css?v=dictation1",
-  "./app.js?v=dictation1",
-  "./dictation.js",
+  "./styles.css?v=copy1",
+  "./app.js?v=copy1",
+  "./dictation.js?v=copy1",
   "./cover.jpg",
   "./manifest.webmanifest",
   "./icons/icon-192.png",

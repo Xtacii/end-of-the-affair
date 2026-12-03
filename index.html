@@ -14,7 +14,7 @@
   <link rel="icon" type="image/png" sizes="512x512" href="./icons/icon-512.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
   <title>恋情的终结 · Cornélie 专属全书背诵台</title>
-  <link rel="stylesheet" href="./styles.css?v=dictation1" />
+  <link rel="stylesheet" href="./styles.css?v=copy1" />
 </head>
 <body>
   <div class="app-shell">
@@ -156,6 +156,14 @@
         <div class="reading-canvas" id="readingCanvas">
           <!-- Populated dynamically -->
         </div>
+        <section class="writing-panel hidden" id="copyPanel" aria-labelledby="copyTitle">
+          <label id="copyTitle" for="copyInput">抄写原文</label>
+          <textarea id="copyInput" rows="4" maxlength="6000" lang="en" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="看着上面的原文，在这里抄写…"></textarea>
+          <div class="writing-actions">
+            <button class="btn-checkin" id="startDictation" type="button">开始默写</button>
+            <span class="writing-note" id="copySave"></span>
+          </div>
+        </section>
       </div>
 
       <!-- Mobile One-Thumb Sentence Quick Bar -->
@@ -301,7 +309,7 @@
   </div>
 
   <audio id="audioEl" preload="auto"></audio>
-  <script src="./dictation.js"></script>
-  <script src="./app.js?v=dictation1"></script>
+  <script src="./dictation.js?v=copy1"></script>
+  <script src="./app.js?v=copy1"></script>
 </body>
 </html>

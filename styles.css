@@ -648,6 +648,7 @@ html, body {
   display: grid;
   gap: .7rem;
 }
+#copyPanel { margin-top: 1.5rem; }
 .writing-panel label { font-size: 1.2rem; font-weight: 700; color: var(--text-main); }
 .writing-note { font-size: .875rem; line-height: 1.5; color: var(--text-secondary); }
 .writing-panel textarea {
@@ -1184,7 +1185,7 @@ kbd {
 }
 
 @media (max-width: 860px) and (max-height: 560px) {
-  .main-stage:has(#writingInput:focus) :is(.topbar-right, .scrubber-row, .mobile-status-line, .transport-right) {
+  .main-stage:has(.writing-panel textarea:focus) :is(.topbar-right, .scrubber-row, .mobile-status-line, .transport-right) {
     display: none !important;
   }
 }
